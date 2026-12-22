@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Firstline</title>
+<meta name="description" content="Offline speed tracking and run replay for Cypress Mountain">
+<meta name="theme-color" content="#F2F7FA">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Firstline">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon-192.png">
+<link rel="apple-touch-icon" href="./icon-180.png">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<main id="home" hidden>
+  <header><h1>Firstline</h1><p id="offline" role="status"></p></header>
+  <canvas id="mountain" role="img" aria-label="Cypress Mountain with its trails and lifts"></canvas>
+  <p class="credit">Trails © OpenStreetMap contributors, heights from Terrain Tiles on AWS</p>
+  <section id="unfinished" hidden>
+    <p id="unfinishedText"></p>
+    <div class="pair"><button id="continueRide">Continue</button><button id="saveRide">Save it</button></div>
+  </section>
+  <ul id="rides"></ul>
+  <section id="empty" hidden>
+    <p>No rides yet. Press Start at the top of a lift line, then Finish when you're done for the day.</p>
+    <button id="sample">Try a sample ride</button>
+  </section>
+  <p id="install" hidden>Add Firstline to your home screen before you go. On iPhone: Share, then Add to Home Screen. On Android: browser menu, then Install. Then open it from the new icon once while you still have internet.</p>
+  <div class="dock"><button id="start" class="go">Start</button></div>
+</main>
+
+<main id="record" hidden>
+  <p id="gps" role="status">Waiting for GPS</p>
+  <div class="now"><b id="speed">0</b><span>km/h</span></div>
+  <dl class="live"><div><dt>Top speed</dt><dd id="top">0</dd></div><div><dt>Time</dt><dd id="time">0:00</dd></div></dl>
+  <p id="warn" role="alert"></p>
+  <div class="pair" id="riding"><button id="pause">Pause</button><button id="pocket">Pocket screen</button></div>
+  <div class="pair" id="paused" hidden><button id="resume">Resume</button><button id="finish" class="go">Finish</button></div>
+</main>
+
+<main id="ride" hidden>
+  <header><button id="back">Back</button><h1 id="title"></h1><button id="remove">Delete</button></header>
+  <div class="stage">
+    <p class="at"><b id="atSpeed">0</b> km/h</p>
+    <canvas id="replay" role="img" aria-label="Your track on the mountain. Drag sideways to turn the view."></canvas>
+  </div>
+  <p class="credit">Drag to turn. Trails © OpenStreetMap contributors, heights from Terrain Tiles on AWS</p>
+  <div class="player">
+    <button id="play" class="go">Play</button>
+    <div class="scrub"><canvas id="profile" aria-hidden="true"></canvas><input id="seek" type="range" min="0" max="1000" value="1000" aria-label="Position in replay"></div>
+  </div>
+  <div id="legs" role="group" aria-label="Choose what to replay"></div>
+  <dl id="numbers"></dl>
+</main>
+
+<div id="dark" hidden><p>Recording</p><button id="unlock">Hold to unlock</button></div>
+<script type="module" src="./app.js"></script>
+</body>
+</html>
