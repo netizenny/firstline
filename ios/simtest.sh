@@ -25,6 +25,7 @@ P
 failed=0; try() { check "$1" "$(ask "$see")" "$2" || failed=1; }
 hide() { xcrun simctl launch "$phone" com.apple.Preferences >/dev/null; }
 
+for _ in $(seq 20); do [ "$(ask "return document.getElementById('offline')?.textContent" || true)" = "Works offline" ] && break; sleep 2; done # a cold test Mac is slow
 try "opens" "screen == 'home' and fixes == 0 and offline == 'Works offline'"; picture 1-home
 ask "document.getElementById('start').click(); return 'started'"; sleep 12
 try "records while open" "screen == 'record' and fixes >= 8 and int(top) > 20"; picture 2-record
