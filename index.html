@@ -27,6 +27,12 @@
     <p>No rides yet. Press Start at the top of a lift line, then Finish when you're done for the day.</p>
     <button id="sample">Try a sample ride</button>
   </section>
+  <section id="locked">
+    <h2>Want to lock your phone?</h2>
+    <p>Firstline stops when your phone locks. Record with the free Open GPX Tracker app instead, then add its file here.</p>
+    <button id="add">Add a GPX file</button>
+    <input id="file" type="file" hidden><!-- no accept: iPhones can grey out .gpx files -->
+  </section>
   <p id="install" hidden>Add Firstline to your home screen before you go. On iPhone: Share, then Add to Home Screen. On Android: browser menu, then Install. Then open it from the new icon once while you still have internet.</p>
   <div class="dock"><button id="start" class="go">Start</button></div>
 </main>
@@ -36,6 +42,7 @@
   <div class="now"><b id="speed">0</b><span>km/h</span></div>
   <dl class="live"><div><dt>Top speed</dt><dd id="top">0</dd></div><div><dt>Time</dt><dd id="time">0:00</dd></div></dl>
   <p id="warn" role="alert"></p>
+  <p id="lock" hidden>You can lock your phone. Recording keeps going, but don't swipe the app closed.</p>
   <div class="pair" id="riding"><button id="pause">Pause</button><button id="pocket">Pocket screen</button></div>
   <div class="pair" id="paused" hidden><button id="resume">Resume</button><button id="finish" class="go">Finish</button></div>
 </main>

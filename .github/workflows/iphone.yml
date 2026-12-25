@@ -1,0 +1,26 @@
+name: iPhone app
+on:
+  push:
+    branches: [iphone-app]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: node test.mjs
+      - run: bash ios/build.sh iphoneos out/Payload && cd out && zip -qry Firstline.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with: { name: Firstline-ipa, path: out/Firstline.ipa }
+  simulator:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash ios/simtest.sh out
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: simulator-pictures, path: out/*.png }

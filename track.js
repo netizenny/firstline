@@ -110,3 +110,24 @@ export function summary(pts) {
   }
   return { runs, all };
 }
+
+// Reads a ride recorded by another app. Points without a time cannot be replayed, so they are left out.
+export function parseGPX(text) {
+  const pts = [];
+  let seg = -1;
+  for (const [tag, attrs, body] of text.matchAll(/<trkseg\b|<trkpt\b([^>]*)>([\s\S]*?)<\/trkpt>/g)) {
+    if (attrs === undefined) { seg++; continue; }
+    const attr = k => parseFloat(attrs.match(new RegExp(`\\b${k}\\s*=\\s*["']([^"']+)`))?.[1]);
+    const inner = k => body.match(new RegExp(`<${k}>\\s*([^<]+)`))?.[1];
+    const alt = parseFloat(inner('ele')), p = { t: Date.parse(inner('time')), lat: attr('lat'), lon: attr('lon'), acc: 0, alt: Number.isFinite(alt) ? alt : null, spd: null, seg };
+    if (Number.isFinite(p.t + p.lat + p.lon)) pts.push(p);
+  }
+  if (pts.some(p => p.t % 1000)) return pts;
+  // Times cut to whole seconds make 1 s steps look like 0 or 2 s and invent high speeds. Averaging the neighbours restores the spacing.
+  const joined = i => pts[i]?.seg === pts[i + 1]?.seg && pts[i + 1].t - pts[i].t <= 2000;
+  return pts.map((p, i) => {
+    let n = 0, sum = p.t;
+    while (n < 8 && i - n > 0 && i + n < pts.length - 1 && joined(i - n - 1) && joined(i + n)) { n++; sum += pts[i - n].t + pts[i + n].t; }
+    return { ...p, t: Math.round(sum / (2 * n + 1)) };
+  });
+}

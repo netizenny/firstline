@@ -1,4 +1,4 @@
-import { clean, summary } from './track.js';
+import { clean, parseGPX, summary } from './track.js';
 import { draw, frame, place, profile, resort } from './view.js';
 
 const $ = id => document.getElementById(id);
@@ -43,17 +43,44 @@ const dropRide = id => store(['rides', 'fixes'], 'readwrite', tx => { tx.objectS
 let rec = null; // { id, seg, on, before, since, top, recent, lastFix }
 let watch = null, wake = null;
 
+// Inside the iPhone app (ios/main.swift) the phone records and saves the fixes itself, because this page freezes while the phone is locked.
+// The page collects them once a second, or all at once after unlocking.
+const phone = window.webkit?.messageHandlers?.phone;
+const ask = (what, more) => phone.postMessage({ what, ...more });
+let collecting = null;
+function collect() {
+  return collecting ??= (async () => {
+    for (;;) {
+      const { fixes, blocked } = JSON.parse(await ask('fixes'));
+      if (fixes.length) {
+        await saveFixes(fixes);
+        await ask('saved', { count: fixes.length }); // only now may the phone forget them
+        if (rec?.on) onFixes(fixes.filter(p => p.ride === rec.id && p.seg === rec.seg));
+      }
+      if (blocked && rec?.on) noAccess();
+      if (!fixes.length) return;
+    }
+  })().catch(() => warn('Could not save. Your phone storage may be full.')).finally(() => { collecting = null; });
+}
+const saveFixes = list => store('fixes', 'readwrite', tx => { for (const p of list) tx.objectStore('fixes').put(p); });
+
 async function keepAwake() {
-  if (!rec?.on || document.visibilityState !== 'visible' || (wake && !wake.released)) return;
+  if (phone || !rec?.on || document.visibilityState !== 'visible' || (wake && !wake.released)) return;
   try { wake = await navigator.wakeLock.request('screen'); } catch { wake = null; }
   if (!wake) warn('Your phone will not keep the screen on. Set auto-lock to Never while you ride, or tracking stops.');
 }
 const warn = text => { $('warn').textContent = text; };
 
+function noAccess() {
+  warn('Location is blocked. Allow it for Firstline in your phone settings, then press Pause and Resume.');
+  $('gps').textContent = 'No location access';
+}
+
 function listen() {
+  if (phone) return ask('start', { ride: rec.id, seg: rec.seg });
   if (watch !== null) navigator.geolocation.clearWatch(watch);
   watch = navigator.geolocation.watchPosition(onFix, e => {
-    if (e.code === 1) { warn('Location is blocked. Allow it for Firstline in your phone settings, then press Pause and Resume.'); $('gps').textContent = 'No location access'; }
+    if (e.code === 1) noAccess();
     else $('gps').textContent = 'No GPS signal';
   }, { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 });
 }
@@ -61,21 +88,28 @@ function listen() {
 function onFix({ coords: c }) {
   if (!rec?.on) return;
   const p = { ride: rec.id, t: Date.now(), lat: c.latitude, lon: c.longitude, acc: c.accuracy, alt: c.altitude, spd: c.speed, seg: rec.seg };
-  store('fixes', 'readwrite', tx => tx.objectStore('fixes').put(p)).catch(() => warn('Could not save. Your phone storage may be full.'));
+  saveFixes([p]).catch(() => warn('Could not save. Your phone storage may be full.'));
+  onFixes([p]);
+}
+
+function onFixes(list) {
+  if (!list.length) return;
+  const p = list.at(-1), acc = Math.round(p.acc);
   rec.lastFix = p.t;
-  $('gps').textContent = c.accuracy <= 40 ? `GPS good to ${Math.round(c.accuracy)} m` : `Weak GPS, good to ${Math.round(c.accuracy)} m`;
-  rec.recent = [...rec.recent, p].slice(-6);
-  const now = clean(rec.recent).at(-1);
-  if (c.accuracy > 1000) warn('Location is only approximate. Turn on Precise Location for Firstline in your phone settings.');
-  if (!now || now.t !== p.t) return;
-  rec.lastGood = p.t;
-  rec.top = Math.max(rec.top, now.v);
-  $('speed').textContent = kmh(now.v);
+  $('gps').textContent = acc <= 40 ? `GPS good to ${acc} m` : `Weak GPS, good to ${acc} m`;
+  if (acc > 1000) warn('Location is only approximate. Turn on Precise Location for Firstline in your phone settings.');
+  const good = clean([...rec.recent, ...list]).filter(q => q.t >= list[0].t), now = good.at(-1);
+  rec.recent = [...rec.recent, ...list].slice(-5);
+  if (!now) return;
+  rec.lastGood = now.t;
+  rec.top = good.reduce((top, q) => Math.max(top, q.v), rec.top);
+  if (now.t === p.t) $('speed').textContent = kmh(now.v);
   $('top').textContent = kmh(rec.top);
 }
 
 function tick() {
   if (!rec) return;
+  if (phone && rec.on) collect();
   if (wake?.released) keepAwake(); // the phone can drop it at any time
   $('time').textContent = clock(rec.before + (rec.on ? Date.now() - rec.since : 0));
   if (rec.on && Date.now() - rec.lastGood > 5000) $('speed').textContent = '–'; // never leave an old speed on screen
@@ -85,7 +119,7 @@ setInterval(tick, 1000);
 
 function setRiding(on) {
   if (on && !rec.on) { rec.on = true; rec.since = Date.now(); rec.recent = []; listen(); keepAwake(); }
-  if (!on && rec.on) { rec.on = false; rec.before += Date.now() - rec.since; wake?.release(); wake = null; $('speed').textContent = 0; navigator.geolocation.clearWatch(watch); watch = null; }
+  if (!on && rec.on) { rec.on = false; rec.before += Date.now() - rec.since; wake?.release(); wake = null; $('speed').textContent = 0; if (phone) ask('stop'); else navigator.geolocation.clearWatch(watch); watch = null; }
   $('riding').hidden = !on; $('paused').hidden = on;
   if (!on) $('gps').textContent = 'Paused';
   tick();
@@ -98,8 +132,13 @@ function beginRide(id, seg, before, top) {
   route();
 }
 
+async function continueRide(id, seg) {
+  const raw = await getFixes(id), last = raw.at(-1);
+  beginRide(id, seg ?? (last?.seg ?? -1) + 1, last ? last.t - id : 0, summary(clean(raw)).all?.top ?? 0);
+}
+
 $('start').onclick = async () => {
-  if (!isSecureContext || !navigator.geolocation) return alert('Location only works when Firstline is opened from its https address.');
+  if (!phone && (!isSecureContext || !navigator.geolocation)) return alert('Location only works when Firstline is opened from its https address.');
   const id = Date.now();
   await putRide({ id, done: false });
   beginRide(id, 0, 0, 0);
@@ -107,12 +146,14 @@ $('start').onclick = async () => {
 $('pause').onclick = () => setRiding(false);
 $('resume').onclick = () => { rec.seg++; warn(''); $('gps').textContent = 'Waiting for GPS'; setRiding(true); };
 $('finish').onclick = async () => {
+  if (phone) { await collecting; await collect(); }
   const { id } = rec, kept = await closeRide(id);
   rec = null;
   if (!kept) alert('No GPS signal was recorded, so there is nothing to save.');
   go(kept ? `#${id}` : '#');
 };
 document.addEventListener('visibilitychange', () => {
+  if (phone) return tick();
   if (!rec?.on) return;
   if (document.visibilityState === 'hidden') { rec.hiddenAt = Date.now(); return; }
   const away = Date.now() - (rec.hiddenAt ?? Date.now());
@@ -135,8 +176,7 @@ async function showHome() {
   if (open) {
     $('unfinishedText').textContent = `Your ride from ${day(open.id)}, ${hour(open.id)} was cut off. Nothing recorded was lost.`;
     $('continueRide').onclick = async () => {
-      const raw = await getFixes(open.id), last = raw.at(-1);
-      beginRide(open.id, (last?.seg ?? -1) + 1, last ? last.t - open.id : 0, summary(clean(raw)).all?.top ?? 0);
+      await continueRide(open.id);
     };
     $('saveRide').onclick = async () => { const kept = await closeRide(open.id); kept ? go(`#${open.id}`) : route(); };
   }
@@ -154,6 +194,22 @@ async function showHome() {
   }));
   draw($('mountain'), resort);
 }
+
+$('add').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  const file = $('file').files[0];
+  $('file').value = ''; // so the same file can be picked again
+  if (!file) return;
+  $('add').disabled = true;
+  try {
+    const raw = parseGPX(await file.text());
+    if (raw.length < 2) return alert('No ride found in that file. Pick the .gpx file you saved from Open GPX Tracker.');
+    const id = raw[0].t; // the start time, so adding the same file twice keeps one ride
+    await store(['fixes'], 'readwrite', tx => { for (const p of raw) tx.objectStore('fixes').put({ ...p, ride: id }); });
+    await closeRide(id);
+    go(`#${id}`);
+  } catch { alert('Could not add that file. Your phone storage may be full.'); } finally { $('add').disabled = false; }
+};
 
 $('sample').onclick = async () => {
   const { sampleRide } = await import('./sample.js');
@@ -249,11 +305,20 @@ async function route() {
 addEventListener('hashchange', route);
 addEventListener('resize', () => { if (!$('home').hidden) draw($('mountain'), resort); if (!$('ride').hidden && show) paint(); });
 
-$('install').hidden = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+$('locked').hidden = $('pocket').hidden = !!phone;
+$('lock').hidden = !phone;
+$('install').hidden = !!phone || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 navigator.storage?.persist?.().catch(() => {});
-if ('serviceWorker' in navigator) {
+if (phone) $('offline').textContent = 'Works offline';
+else if ('serviceWorker' in navigator) {
   $('offline').textContent = 'Saving for offline use';
   navigator.serviceWorker.register('./sw.js').catch(() => { if (!navigator.serviceWorker.controller) $('offline').textContent = 'Not saved for offline yet'; });
   navigator.serviceWorker.ready.then(() => { $('offline').textContent = 'Works offline'; });
 } else $('offline').textContent = 'This browser cannot work offline';
-await route();
+if (phone) {
+  await collect(); // fixes saved while this page was closed
+  const { ride, seg } = JSON.parse(await ask('state'));
+  if (ride && (await getRides()).some(r => r.id === ride && !r.done)) await continueRide(ride, seg); // iPhones close pages to free memory, but the recording went on
+  else if (ride) ask('stop');
+}
+if (!rec) await route();

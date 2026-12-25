@@ -1,7 +1,7 @@
 // Run: node test.mjs
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { clean, legs, stats, summary, ground, dist } from './track.js';
+import { clean, legs, stats, summary, ground, dist, parseGPX } from './track.js';
 import { sampleRide } from './sample.js';
 import { lines } from './map.js';
 
@@ -61,6 +61,19 @@ for (const l of lines.filter(l => l.kind === 'lift' && l.name)) {
 // one point outside the height map must not wipe the day's runs
 const hole = raw.map(p => ({ ...p })); hole[0] = { ...hole[0], lat: 49.3, alt: null };
 assert.equal(summary(clean(hole)).runs.length, 2);
+
+// a GPX file, which has whole-second times and no speed, gives the same runs and top speed as recording here
+const gpx = (pts, split) => `<?xml version="1.0"?>\r\n<gpx version="1.1"><wpt lat="49.3" lon="-123.2"><time>2020-01-01T00:00:00Z</time></wpt><trk><trkseg>${pts.map((p, i) => `${i === split ? '</trkseg><trkseg>' : ''}<trkpt lat="${p.lat}" lon="${p.lon}">\r\n<ele>${p.alt}</ele><time>${new Date(p.t).toISOString().slice(0, 19)}Z</time></trkpt>`).join('')}</trkseg></trk></gpx>`;
+for (const late of [0, 480, 950, 999]) {
+  const shaky = raw.map(p => ({ ...p, t: p.t + late + rnd() * 1.1e6 })); // up to 50 ms either way
+  const got = summary(clean(parseGPX(gpx(shaky))));
+  assert.equal(got.runs.length, 2);
+  assert.ok(Math.abs(got.all.top - day.all.top) < 1, `late ${late}: ${got.all.top} vs ${day.all.top}`);
+}
+assert.equal(parseGPX(gpx(raw)).length, raw.length); // the waypoint is not part of the track
+assert.equal(clean(parseGPX(gpx(raw, 300))).at(-1).seg, 1); // paused in the other app
+assert.deepEqual(parseGPX("<trkpt lon='-123.2' lat='49.3'><time>2026-12-22T18:00:00.5Z</time></trkpt>").map(p => [p.lat, p.lon, p.t % 1000, p.alt]), [[49.3, -123.2, 500, null]]);
+assert.deepEqual(parseGPX('<trkpt lat="49.3" lon="-123.2"></trkpt> not a ride'), []);
 
 // every shipped file is saved for offline use
 const sw = readFileSync(new URL('./sw.js', import.meta.url), 'utf8');

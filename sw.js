@@ -1,5 +1,5 @@
 // Bump the version whenever any file changes, or phones keep the old copy.
-const CACHE = 'firstline-5';
+const CACHE = 'firstline-7';
 const FILES = ['./', './index.html', './style.css', './app.js', './view.js', './track.js', './sample.js', './map.js', './manifest.webmanifest',
   './barlow-500.woff2', './barlow-700.woff2', './icon-180.png', './icon-192.png', './icon-512.png'];
 

@@ -13,7 +13,7 @@ button { font: inherit; font-weight: 700; min-height: 4rem; padding: 0 1.1rem; c
 button.go { background: var(--line); border-color: var(--line); color: #fff; }
 button:active { transform: translateY(2px); }
 :focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-.pair { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: .75rem; }
 .credit { font-size: .9rem; color: var(--shade); margin-top: -.75rem; }
 
 #home { padding-bottom: calc(7.5rem + env(safe-area-inset-bottom)); }
@@ -25,7 +25,8 @@ button:active { transform: translateY(2px); }
 #rides strong { font-size: 1.5rem; }
 #rides span { color: var(--shade); }
 #rides a > span:last-child { grid-column: 1 / -1; }
-#empty { display: grid; gap: .75rem; }
+#empty, #locked { display: grid; gap: .75rem; }
+h2 { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
 .dock { position: fixed; inset: auto 0 0; padding: 1rem 1rem calc(1rem + env(safe-area-inset-bottom)); background: linear-gradient(transparent, var(--snow) 35%); }
 .dock button { display: block; width: 100%; max-width: 32rem; margin: auto; min-height: 5rem; font-size: 1.9rem; }
 
