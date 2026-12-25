@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 out=$1 id=io.github.netizenny.firstline; mkdir -p "$out"
 phone=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print([d['udid'] for r,l in sorted(json.load(sys.stdin)['devices'].items()) if 'iOS' in r for d in l if d['name'].startswith('iPhone')][-1])")
-xcrun simctl boot "$phone" & ios/build.sh iphonesimulator "$out"; wait $!
+xcrun simctl boot "$phone" & bash ios/build.sh iphonesimulator "$out"; wait $!
 xcrun simctl bootstatus "$phone" >/dev/null; xcrun simctl list devices | grep "$phone"
 xcrun simctl install "$phone" "$out/Firstline.app"; xcrun simctl privacy "$phone" grant location "$id"
 node --input-type=module -e "import {sampleRide} from './sample.js'; console.log(sampleRide(0).filter((_, i) => i % 20 === 0).map(p => p.lat.toFixed(6) + ',' + p.lon.toFixed(6)).filter((p, i, a) => p !== a[i - 1]).join('\n'))" > "$out/path.txt"
